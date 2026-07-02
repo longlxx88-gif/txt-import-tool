@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>文本整合工具 - TXT 笔记导入</title>
+    <link rel="stylesheet" href="./styles.css?v=20260701-ui3" />
+    <style>
+      :root {
+        --page: #f4f7fb;
+        --panel: #ffffff;
+        --primary: #4f9f73;
+        --primary-strong: #357a56;
+        --primary-soft: #edf7f1;
+        --primary-band: #f4faf6;
+        --line: #b9d8c7;
+        --grid: #dce9e2;
+        --ink: #1f2933;
+        --muted: #6b7785;
+        --cell: #f8fafc;
+        --danger: #b42318;
+        font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { width: 100%; height: 100%; overflow: hidden; }
+      body { margin: 0; background: var(--page); color: var(--ink); }
+      button, input, textarea { font: inherit; }
+      button { user-select: none; }
+      .tool-shell {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 14px;
+        width: min(1180px, calc(100vw - 28px));
+        height: calc(100vh - 28px);
+        margin: 14px auto;
+      }
+      .control-panel {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 16px;
+        align-items: center;
+        min-height: 78px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+        box-shadow: 0 12px 30px rgba(31, 41, 51, .08);
+      }
+      .action-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .stats-card {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        min-height: 44px;
+        padding: 0 18px;
+        border: 1px solid #d3e8dc;
+        border-radius: 8px;
+        background: linear-gradient(180deg, #ffffff 0%, var(--primary-band) 100%);
+        color: #356b4d;
+        font-size: 17px;
+        font-weight: 600;
+        text-align: right;
+      }
+      .blue-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 86px;
+        min-height: 38px;
+        border: 1px solid var(--primary);
+        border-radius: 7px;
+        background: var(--primary);
+        color: #fff;
+        padding: 0 18px;
+        box-shadow: 0 2px 6px rgba(79,159,115,.16);
+        cursor: pointer;
+        line-height: 1;
+      }
+      .blue-button:hover { background: var(--primary-strong); }
+      .blue-button:disabled {
+        border-color: #aebdcc;
+        background: #aebdcc;
+        cursor: not-allowed;
+        box-shadow: none;
+      }
+      #newNoteBtn::before {
+        content: "";
+        width: 12px;
+        height: 12px;
+        margin-right: 8px;
+        background:
+          linear-gradient(#fff, #fff) center / 100% 2px no-repeat,
+          linear-gradient(#fff, #fff) center / 2px 100% no-repeat;
+      }
+      .menu-wrap { position: relative; }
+      .action-menu {
+        position: absolute;
+        z-index: 5;
+        top: 46px;
+        left: 0;
+        display: none;
+        width: 190px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: #fff;
+        box-shadow: 0 14px 30px rgba(31,41,51,.14);
+      }
+      .menu-wrap.align-right .action-menu { right: 0; left: auto; }
+      .action-menu.show { display: block; }
+      .action-menu button {
+        display: block;
+        width: 100%;
+        min-height: 40px;
+        border: 0;
+        border-bottom: 1px solid var(--grid);
+        background: #fff;
+        color: var(--ink);
+        padding: 0 14px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .action-menu button:last-child { border-bottom: 0; }
+      .action-menu button:hover:not(:disabled) { background: var(--primary-soft); }
+      .action-menu button:disabled { color: #9aa6b2; cursor: not-allowed; }
+      .workspace {
+        display: grid;
+        grid-template-rows: 44px minmax(0, 1fr);
+        min-height: 0;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+        box-shadow: 0 16px 40px rgba(31,41,51,.08);
+      }
+      .tool-shell.dragover .workspace {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 4px rgba(79,159,115,.14), 0 16px 40px rgba(31,41,51,.08);
+      }
+      .table-head, .work-grid {
+        display: grid;
+        grid-template-columns: minmax(260px, .36fr) minmax(420px, .64fr);
+      }
+      .table-head {
+        z-index: 2;
+        border-bottom: 1px solid var(--line);
+        background: var(--primary-soft);
+        color: #315c44;
+        text-align: center;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .table-head div { display: grid; place-items: center; }
+      .table-head div:first-child, .note-list { border-right: 1px solid var(--line); }
+      .work-grid { min-height: 0; overflow: hidden; }
+      .note-list {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        min-width: 0;
+        min-height: 0;
+        background: var(--cell);
+      }
+      .note-rows { min-height: 0; overflow-y: auto; }
+      .list-placeholder, .blank-row, .note-row { min-height: 42px; border-bottom: 1px solid var(--grid); }
+      .list-placeholder { display: grid; place-items: center; color: var(--muted); font-size: 15px; background: #fff; }
+      .blank-row { background: linear-gradient(90deg, rgba(255,255,255,.85), rgba(248,250,252,.9)); }
+      .note-row {
+        display: grid;
+        align-items: center;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 10px;
+        width: 100%;
+        border-left: 0;
+        border-right: 0;
+        border-top: 0;
+        background: #fff;
+        color: var(--ink);
+        padding: 0 14px;
+        text-align: left;
+        cursor: pointer;
+        font-size: 14px;
+      }
+      .note-row:hover { background: #f2faf5; }
+      .note-row.active {
+        background: #e7f5ed;
+        box-shadow: inset 4px 0 0 var(--primary);
+      }
+      .note-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+      .note-row span { color: var(--muted); font-size: 11px; white-space: nowrap; }
+      .note-row.editing { background: #f7fff8; box-shadow: inset 4px 0 0 #5a9f70; }
+      .note-row.trashed { background: #fffafa; }
+      .editor-panel {
+        display: grid;
+        grid-template-rows: 56px minmax(0, 1fr);
+        min-width: 0;
+        min-height: 0;
+        background: #fff;
+      }
+      .title-input {
+        width: 100%;
+        height: 56px;
+        border: 0;
+        border-bottom: 1px solid var(--grid);
+        padding: 0 22px;
+        color: var(--ink);
+        font-size: 18px;
+        font-weight: 600;
+        outline: none;
+      }
+      .title-input:disabled, .content-editor:disabled { background: #fff; }
+      .title-input:disabled, .content-editor:disabled { color: var(--ink); opacity: 1; cursor: default; }
+      .title-input::placeholder { color: #9aa6b2; font-weight: 400; }
+      .content-editor {
+        display: block;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        border: 0;
+        padding: 28px 32px;
+        resize: none;
+        outline: none;
+        color: var(--ink);
+        font-size: 17px;
+        line-height: 1.8;
+        overflow-y: auto;
+      }
+      .content-editor::placeholder {
+        color: #7b8794;
+        opacity: 1;
+        text-align: center;
+      }
+      .modal {
+        position: fixed;
+        inset: 0;
+        display: none;
+        place-items: center;
+        background: rgba(244,247,251,.78);
+        padding: 20px;
+        backdrop-filter: blur(3px);
+      }
+      .modal.show { display: grid; }
+      .modal-panel {
+        width: min(520px, 100%);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+        padding: 24px;
+        box-shadow: 0 20px 50px rgba(31,41,51,.14);
+      }
+      .modal-panel h2 { margin: 0; font-size: 20px; }
+      .modal-panel p { color: var(--muted); }
+      .progress-track { height: 10px; overflow: hidden; border: 1px solid var(--line); border-radius: 999px; background: #fff; }
+      .progress-bar { width: 0%; height: 100%; background: var(--primary); }
+      .modal-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
+      .modal-stats div { border: 1px solid var(--grid); border-radius: 8px; padding: 12px; background: var(--cell); }
+      .modal-stats dt { color: var(--muted); font-size: 13px; }
+      .modal-stats dd { margin: 4px 0 0; font-size: 22px; font-weight: 700; }
+      .context-menu {
+        position: fixed;
+        z-index: 20;
+        display: none;
+        width: 132px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 14px 30px rgba(31,41,51,.16);
+      }
+      .context-menu.show { display: block; }
+      .context-menu button {
+        display: block;
+        width: 100%;
+        min-height: 38px;
+        border: 0;
+        border-bottom: 1px solid var(--grid);
+        background: #fff;
+        color: var(--ink);
+        padding: 0 14px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .context-menu button:last-child { border-bottom: 0; }
+      .context-menu button:hover { background: var(--primary-soft); }
+      .context-menu .danger { color: var(--danger); }
+      .trash-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 42px;
+        border: 0;
+        border-top: 1px solid var(--line);
+        background: #fff;
+        color: var(--muted);
+        padding: 0 14px;
+        cursor: pointer;
+      }
+      .trash-toggle::before { content: "⌫"; margin-right: 8px; color: var(--danger); }
+      .trash-toggle.active {
+        background: #fff1f1;
+        color: var(--danger);
+        font-weight: 600;
+      }
+      .trash-toggle:hover { background: #fff7f7; }
+      .workspace {
+        grid-template-columns: 102px clamp(200px, 18vw, 260px) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+      }
+      .side-tabs {
+        display: grid;
+        align-content: start;
+        border-right: 1px solid var(--line);
+        background: #fff;
+      }
+      .side-tab {
+        min-height: 30px;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        background: var(--primary-soft);
+        color: var(--ink);
+        cursor: pointer;
+        font-size: 16px;
+      }
+      .side-tab.active {
+        background: #dff1e6;
+        font-weight: 600;
+      }
+      .list-panel {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr);
+        min-width: 0;
+        min-height: 0;
+        border-right: 1px solid var(--line);
+        background: var(--cell);
+      }
+      .list-head {
+        display: grid;
+        place-items: center;
+        min-height: 30px;
+        border-bottom: 1px solid var(--grid);
+        background: #f7f7f7;
+        font-size: 16px;
+      }
+      .note-list {
+        grid-template-rows: minmax(0, 1fr);
+        border-right: 0;
+      }
+      .result-list {
+        max-height: 160px;
+        overflow-y: auto;
+        margin: 12px 0 0;
+        padding: 0;
+        list-style: none;
+        border: 1px solid var(--grid);
+        border-radius: 8px;
+      }
+      .result-list:empty { display: none; }
+      .result-list li {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--grid);
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .result-list li:last-child { border-bottom: 0; }
+      .blue-button:focus-visible, .action-menu button:focus-visible,
+      .note-row:focus-visible, .context-menu button:focus-visible, .title-input:focus, .content-editor:focus {
+        outline: 3px solid rgba(79,159,115,.22);
+        outline-offset: 2px;
+      }
+      @media (max-width: 760px) {
+        html, body { overflow: auto; }
+        .tool-shell { width: calc(100vw - 20px); height: auto; min-height: calc(100vh - 20px); margin: 10px auto; }
+        .control-panel { grid-template-columns: 1fr; }
+        .action-group { display: grid; grid-template-columns: repeat(3, 1fr); }
+        .blue-button { min-width: 0; padding: 0 10px; }
+        .stats-card { justify-content: center; text-align: center; }
+        .table-head, .work-grid { grid-template-columns: 1fr; }
+        .table-head div:first-child, .note-list { border-right: 0; }
+        .table-head div:first-child { border-bottom: 1px solid var(--line); }
+        .workspace { min-height: 720px; }
+        .note-list { max-height: 260px; border-bottom: 1px solid var(--line); }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="tool-shell" id="dropArea">
+      <section class="control-panel" aria-label="操作与统计">
+        <div class="action-group">
+          <div class="menu-wrap">
+            <button class="blue-button" type="button" id="importMenuBtn">导入</button>
+            <div class="action-menu" id="importMenu" aria-hidden="true">
+              <button type="button" id="chooseTxtBtn">选择 TXT 文件</button>
+              <button type="button" id="chooseFolderBtn">选择文件夹</button>
+            </div>
+          </div>
+          <div class="menu-wrap">
+            <button class="blue-button" type="button" id="exportMenuBtn" disabled>导出</button>
+            <div class="action-menu" id="exportMenu" aria-hidden="true">
+              <button type="button" id="exportAllTxtBtn" disabled>全部 TXT</button>
+              <button type="button" id="exportSelectedTxtBtn" disabled>选中 TXT</button>
+            </div>
+          </div>
+          <button class="blue-button" type="button" id="newNoteBtn">新建</button>
+        </div>
+        <div class="stats-card" id="statsBar">笔记数量统计展示</div>
+      </section>
+
+      <section class="workspace" aria-label="笔记工作区">
+        <nav class="side-tabs" aria-label="列表切换">
+          <button class="side-tab active" type="button" id="notesViewBtn">笔记本</button>
+          <button class="side-tab" type="button" id="trashToggleBtn">垃圾箱</button>
+        </nav>
+
+        <section class="list-panel" aria-label="标题时间列表">
+          <aside class="note-list" id="noteList" aria-label="笔记列表">
+            <div class="note-rows" id="noteRows">
+              <div class="list-placeholder"></div>
+              <div class="blank-row"></div>
+              <div class="blank-row"></div>
+              <div class="blank-row"></div>
+              <div class="blank-row"></div>
+              <div class="blank-row"></div>
+              <div class="blank-row"></div>
+              <div class="blank-row"></div>
+            </div>
+          </aside>
+        </section>
+
+        <section class="editor-panel" aria-label="笔记内容">
+          <input class="title-input" id="titleInput" type="text" aria-label="笔记标题" placeholder="笔记标题" />
+          <textarea class="content-editor" id="contentEditor" aria-label="笔记内容" placeholder="笔记内容可编辑"></textarea>
+        </section>
+      </section>
+    </main>
+
+    <input id="fileInput" type="file" accept=".txt,text/plain" multiple hidden />
+    <input id="folderInput" type="file" accept=".txt,text/plain" multiple webkitdirectory hidden />
+
+    <div class="context-menu" id="noteContextMenu" aria-hidden="true">
+      <button type="button" id="editNoteBtn">编辑</button>
+      <button class="danger" type="button" id="deleteNoteBtn">删除</button>
+    </div>
+
+    <div class="modal" id="progressModal" aria-hidden="true" role="dialog" aria-labelledby="modalTitle">
+      <div class="modal-panel">
+        <h2 id="modalTitle">正在导入</h2>
+        <p id="modalText">准备解析文件...</p>
+        <div class="progress-track">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <dl class="modal-stats">
+          <div><dt>成功</dt><dd id="successCount">0</dd></div>
+          <div><dt>跳过</dt><dd id="skipCount">0</dd></div>
+          <div><dt>失败</dt><dd id="failCount">0</dd></div>
+        </dl>
+        <ul class="result-list" id="resultList"></ul>
+        <button class="blue-button" type="button" id="closeModalBtn">完成</button>
+      </div>
+    </div>
+
+    <script src="./app.js?v=20260701-ui3"></script>
+  </body>
+</html>
